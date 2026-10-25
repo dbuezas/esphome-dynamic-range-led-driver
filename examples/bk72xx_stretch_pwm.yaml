@@ -1,0 +1,32 @@
+# GY G150 RGBCW lamp, PWM revision, with a Tuya CBU (BK7231N): bk72xx_stretch_pwm
+# instead of libretiny_pwm. Below 0.5 us pulses the period gets longer (down to
+# 100 Hz), so the light goes much dimmer. Adjust pins to your bulb.
+esphome:
+  name: stretch-pwm-bk72xx
+
+bk72xx:
+  board: cbu
+
+external_components:
+  - source: github://dbuezas/esphome-dynamic-range-led-driver
+    components: [bk72xx_stretch_pwm]
+
+output:
+  - {platform: bk72xx_stretch_pwm, id: red_output,   pin: P26, min_pulse: 0.5us, min_frequency: 100Hz, min_power: 0.00005, zero_means_zero: true, max_power: 0.75}
+  - {platform: bk72xx_stretch_pwm, id: green_output, pin: P6,  min_pulse: 0.5us, min_frequency: 100Hz, min_power: 0.00005, zero_means_zero: true, max_power: 0.75}
+  - {platform: bk72xx_stretch_pwm, id: blue_output,  pin: P7,  min_pulse: 0.5us, min_frequency: 100Hz, min_power: 0.00005, zero_means_zero: true, max_power: 0.75}
+  - {platform: bk72xx_stretch_pwm, id: cold_output,  pin: P8,  min_pulse: 0.5us, min_frequency: 100Hz, min_power: 0.00005, zero_means_zero: true}
+  - {platform: bk72xx_stretch_pwm, id: warm_output,  pin: P24, min_pulse: 0.5us, min_frequency: 100Hz, min_power: 0.00005, zero_means_zero: true}
+
+light:
+  - platform: rgbww
+    name: Bulb
+    red: red_output
+    green: green_output
+    blue: blue_output
+    cold_white: cold_output
+    warm_white: warm_output
+    cold_white_color_temperature: 153 mireds
+    warm_white_color_temperature: 500 mireds
+    constant_brightness: true
+    color_interlock: true

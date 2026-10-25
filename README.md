@@ -11,9 +11,10 @@ BP1658CJ, SM2235, SM2335, SM2135**. It gives you two things:
 - **Smooth dimming at low brightness**, with many more steps and no visible
   jumps.
 
-The repo also has two smaller components, see below: `bp5758d_dither`
-(temporal dithering, to go even lower on the BP5758D and BP5768) and
-`esp8266_stretch_pwm` (for bulbs dimmed by ESP8266 PWM).
+The repo also has three smaller components, see below: `bp5758d_dither`
+(temporal dithering, to go even lower on the BP5758D and BP5768),
+`esp8266_stretch_pwm` (for bulbs dimmed by ESP8266 PWM) and
+`bk72xx_stretch_pwm` (the same for BK7231N PWM).
 
 ## Why
 
@@ -257,6 +258,65 @@ output:
 ```
 
 See `examples/esp8266_stretch_pwm.yaml`.
+
+## bk72xx_stretch_pwm (BK7231N PWM bulbs)
+
+The same idea for the BK7231N (LibreTiny, for example the Tuya CBU module). It
+replaces ESPHome's `libretiny_pwm` under its own name.
+
+`libretiny_pwm` has 10-bit duty steps: at 1000 Hz the shortest pulse is about
+1 µs, and the dim end jumps in 1 µs steps. This component sets the chip's PWM
+timer registers directly, in 26 MHz steps (26000 per period at 1000 Hz). Below
+`min_pulse` it keeps the pulse and makes the period longer, down to
+`min_frequency`. Each PWM channel has its own period, so each pin stretches on
+its own.
+
+| Setting | Lowest brightness |
+|---|---|
+| `libretiny_pwm`, 1000 Hz | 0.1 % (1 µs per 1 ms) |
+| 0.5 µs, 100 Hz | 0.005 % (0.5 µs per 10 ms) |
+
+On my GY G150 lamp (PWM revision), both the white and the RGB drivers still
+light up at 0.4 µs pulses. The stock Tuya firmware never went below 50 µs.
+
+Only for the BK7231N: it talks to the chip's PWM driver directly. Other Beken
+chips have a different driver, so the config refuses them.
+
+```yaml
+external_components:
+  - source: github://dbuezas/esphome-dynamic-range-led-driver
+    components: [bk72xx_stretch_pwm]
+
+output:
+  - platform: bk72xx_stretch_pwm   # was: libretiny_pwm
+    id: warm_white_output
+    pin: P24
+    min_pulse: 0.5us               # default 1us; the shortest pulse your bulb shows
+    min_frequency: 100Hz           # default 250Hz
+    min_power: 0.00005             # optional: 1% on the slider = the dimmest pulse
+    zero_means_zero: true
+    # frequency: 1000Hz            # default
+```
+
+`min_power` is the shortest pulse at the longest period: `min_pulse` ×
+`min_frequency` (0.5 µs × 100 Hz = 0.00005).
+
+Find `min_pulse` live with a template number that calls `set_min_pulse()`:
+
+```yaml
+number:
+  - platform: template
+    name: Min pulse (us)
+    min_value: 0.04
+    max_value: 5
+    step: 0.04
+    initial_value: 1
+    optimistic: true
+    on_value:
+      - lambda: id(warm_white_output).set_min_pulse(x);
+```
+
+See `examples/bk72xx_stretch_pwm.yaml`.
 
 ## Development
 
