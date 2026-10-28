@@ -3,6 +3,7 @@
 #include "bk72xx_stretch_pwm.h"
 #include "esphome/core/log.h"
 
+#include <Arduino.h>
 #include <cmath>
 
 // The BK7231N PWM driver of the Beken SDK (pwm_pub.h, pwm_bk7231n.c). Declared
@@ -43,6 +44,11 @@ static uint32_t pwm_cmd(uint32_t cmd, void *param) {
 }
 
 void BK72xxStretchPWM::setup() {
+  // The pin turns into a PWM pin only when the channel first starts. Until
+  // then, drive it to the off level: a floating pin can make the LED driver
+  // draw current, and a small 3.3 V supply then resets the chip during OTA.
+  pinMode(this->gpio_, OUTPUT);
+  digitalWrite(this->gpio_, this->inverted_ ? HIGH : LOW);
   this->ready_ = true;
   this->turn_off();
 }
