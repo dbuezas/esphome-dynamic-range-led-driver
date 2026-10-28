@@ -45,8 +45,7 @@ static uint32_t pwm_cmd(uint32_t cmd, void *param) {
 
 void BK72xxStretchPWM::setup() {
   // The pin turns into a PWM pin only when the channel first starts. Until
-  // then, drive it to the off level: a floating pin can make the LED driver
-  // draw current, and a small 3.3 V supply then resets the chip during OTA.
+  // then, drive it to the off level, so the LED driver input does not float.
   pinMode(this->gpio_, OUTPUT);
   digitalWrite(this->gpio_, this->inverted_ ? HIGH : LOW);
   this->ready_ = true;
