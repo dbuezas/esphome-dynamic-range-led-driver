@@ -1,5 +1,6 @@
 #include "bp5758d_dither.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 #include "esphome/core/hal.h"
@@ -255,7 +256,7 @@ struct ClockPin {
   friend type get(ClockPin);
 };
 struct PwmAmounts {
-  using type = std::vector<uint16_t> bp5758d::BP5758D::*;
+  using type = std::array<uint16_t, 5> bp5758d::BP5758D::*;  // older ESPHome: std::vector
   friend type get(PwmAmounts);
 };
 struct Update {
