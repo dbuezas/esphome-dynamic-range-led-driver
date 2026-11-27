@@ -8,7 +8,30 @@
 
 // The BK7231N PWM driver of the Beken SDK (pwm_pub.h, pwm_bk7231n.c). Declared
 // here, because the SDK headers do not mix well with ESPHome's C++.
+// Beken SDK 3.0.70+ (LibreTiny 1.14+) has a new BK7231N driver: sddev_control()
+// no longer drives PWM (every command fails), pwm_update_param_enable() is gone.
+// LibreTiny picks the driver the same way (CFG_BDK_USE_NEW_PWM_DRIVER).
+#if defined(CFG_BDK_VERSION) && CFG_BDK_VERSION >= 30070
+#define BK72XX_STRETCH_PWM_NEW_DRIVER 1
+#else
+#define BK72XX_STRETCH_PWM_NEW_DRIVER 0
+#endif
+
 extern "C" {
+#if BK72XX_STRETCH_PWM_NEW_DRIVER
+struct bk_pwm_param_t {  // pwm_param_st
+  uint8_t init_level;    // 1: high for t1, then low
+  uint8_t status;
+  uint8_t chan;
+  uint8_t is_active;
+  uint32_t t1;  // high time
+  uint32_t t4;  // period - 1
+};
+uint8_t pwm_init_param(bk_pwm_param_t *param);
+uint8_t pwm_start(uint8_t chan);
+uint8_t pwm_update_param(bk_pwm_param_t *param);
+uint8_t pwm_stop(uint8_t chan);
+#else
 struct bk_pwm_param_t {
   uint8_t channel;
   uint8_t cfg;  // BK7231N: bit 0-2 mode, bit 3 enable, bit 4 interrupt, bit 5-6 clock
@@ -21,12 +44,18 @@ struct bk_pwm_param_t {
 uint32_t sddev_control(char *dev_name, uint32_t cmd, void *param);
 int pwm_update_param(bk_pwm_param_t *param);
 int pwm_update_param_enable(uint8_t channel);
+#endif
 }
 
 namespace esphome::bk72xx_stretch_pwm {
 
 static const char *const TAG = "bk72xx_stretch_pwm";
 
+static const float TICKS_PER_US = 26.0f;
+
+#if BK72XX_STRETCH_PWM_NEW_DRIVER
+static_assert(sizeof(bk_pwm_param_t) == 12, "pwm_param_st layout changed");
+#else
 static_assert(sizeof(bk_pwm_param_t) == 24, "pwm_param_t layout changed");
 
 // pwm_pub.h
@@ -37,11 +66,11 @@ static const uint32_t CMD_PWM_INIT_PARAM = PWM_CMD_MAGIC + 6;
 static const uint32_t CMD_PWM_INIT_LEVL_SET_LOW = PWM_CMD_MAGIC + 15;
 static const uint32_t CMD_PWM_INIT_LEVL_SET_HIGH = PWM_CMD_MAGIC + 16;
 static const uint8_t CFG_PWM_26M = 0x01 /* PWM mode */ | 0x08 /* enable */ | (0x01 << 5) /* 26 MHz */;
-static const float TICKS_PER_US = 26.0f;
 
 static uint32_t pwm_cmd(uint32_t cmd, void *param) {
   return sddev_control(const_cast<char *>("pwm"), cmd, param);
 }
+#endif
 
 void BK72xxStretchPWM::setup() {
   // The pin turns into a PWM pin only when the channel first starts. Until
@@ -118,6 +147,34 @@ void BK72xxStretchPWM::loop() {
     this->pending_ = !this->apply_();
 }
 
+#if BK72XX_STRETCH_PWM_NEW_DRIVER
+bool BK72xxStretchPWM::apply_() {
+  bk_pwm_param_t p{};
+  p.chan = this->channel_;
+  p.init_level = 1;
+  // The SDK counts from 0 to t4 (libretiny_pwm: 26 * period_us - 1).
+  p.t4 = this->period_ - 1;
+  p.t1 = std::min(this->high_, p.t4);
+
+  if (this->high_ == 0) {
+    if (this->running_) {
+      pwm_stop(this->channel_);  // also sets the pin's idle level to low
+      this->running_ = false;
+    }
+    return true;
+  }
+  if (!this->running_) {
+    if (pwm_init_param(&p) != 0)
+      return false;
+    pwm_start(this->channel_);
+    this->running_ = true;
+    return true;
+  }
+  // Running: the driver keeps the latest T1/T4 and loads them in its interrupt
+  // at the period end.
+  return pwm_update_param(&p) == 0;
+}
+#else
 bool BK72xxStretchPWM::apply_() {
   bk_pwm_param_t p{};
   p.channel = this->channel_;
@@ -148,6 +205,8 @@ bool BK72xxStretchPWM::apply_() {
   pwm_update_param_enable(this->channel_);
   return true;
 }
+
+#endif
 
 }  // namespace esphome::bk72xx_stretch_pwm
 
