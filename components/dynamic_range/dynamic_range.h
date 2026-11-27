@@ -4,10 +4,32 @@
 #include <vector>
 #include "esphome/components/output/float_output.h"
 #include "esphome/core/component.h"
+#if __has_include("esphome/components/sm10bit_base/sm10bit_base.h")
+#include <type_traits>
+#include "esphome/components/sm10bit_base/sm10bit_base.h"
+#endif
 
 namespace esphome::dynamic_range {
 
 class CurrentGroup;
+
+#if __has_include("esphome/components/sm10bit_base/sm10bit_base.h")
+// SM2235 / SM2335 (sm10bit_base): set the current of the colour or white group.
+// ESPHome 2026.11 made max_power_*_channels_ const, set only by the constructor,
+// and removed the setters. The members are protected, so a derived class can
+// name them; the value is read fresh on every send (write_buffer_), so a write
+// takes effect with the next channel update. Writing a const member is formally
+// undefined behaviour in C++; this works because nothing caches the value.
+struct Sm10BitCurrentAccess : sm10bit_base::Sm10BitBase {
+  static constexpr auto color() { return &Sm10BitCurrentAccess::max_power_color_channels_; }
+  static constexpr auto white() { return &Sm10BitCurrentAccess::max_power_white_channels_; }
+};
+inline void sm10bit_set_max_power(sm10bit_base::Sm10BitBase *hub, bool white, uint8_t value) {
+  auto member = white ? Sm10BitCurrentAccess::white() : Sm10BitCurrentAccess::color();
+  using T = std::remove_const_t<std::remove_reference_t<decltype(hub->*member)>>;
+  const_cast<T &>(hub->*member) = value;
+}
+#endif
 
 // Switch every dynamic_range output between dynamic and fixed current, and
 // re-apply at once. For comparing the two, e.g. from a template switch.

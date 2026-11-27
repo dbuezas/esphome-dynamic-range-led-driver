@@ -32,7 +32,9 @@ def _sm10bit(hub_key):
 
     def describe(hub, hub_var, group):
         key = f"max_power_{group}_channels"
-        setter = f"{hub_var}->set_max_power_{group}_channels(i)"
+        # No setter since ESPHome 2026.11 (const member): see dynamic_range.h.
+        white = "true" if group == WHITE else "false"
+        setter = f"dynamic_range::sm10bit_set_max_power({hub_var}, {white}, i)"
         return 0, hub[key], 1, setter
 
     return f"{hub_key}_id", describe
