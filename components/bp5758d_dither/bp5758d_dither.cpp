@@ -1,15 +1,10 @@
 #include "bp5758d_dither.h"
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <vector>
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
-#if __has_include("esphome/components/bp5758d/bp5758d.h")
-#define DITHER_CHIP
-#include "esphome/components/bp5758d/bp5758d.h"
-#endif
 
 namespace esphome::bp5758d_dither {
 
@@ -239,100 +234,5 @@ void DitherOutput::log_stats_(uint32_t now) {
   stats_.last_pass_us = after;
   stats_.last_log_us = after;
 }
-
-#ifdef DITHER_CHIP
-// The driver keeps its pins and level copy protected, and the class is final.
-// An explicit template instantiation is exempt from access checks (C++
-// [temp.spec]), so it can hand out member pointers to them.
-template<typename Tag, typename Tag::type M> struct Expose {
-  friend typename Tag::type get(Tag) { return M; }
-};
-struct DataPin {
-  using type = GPIOPin *bp5758d::BP5758D::*;
-  friend type get(DataPin);
-};
-struct ClockPin {
-  using type = GPIOPin *bp5758d::BP5758D::*;
-  friend type get(ClockPin);
-};
-struct PwmAmounts {
-  using type = std::array<uint16_t, 5> bp5758d::BP5758D::*;  // older ESPHome: std::vector
-  friend type get(PwmAmounts);
-};
-struct Update {
-  using type = bool bp5758d::BP5758D::*;
-  friend type get(Update);
-};
-template struct Expose<DataPin, &bp5758d::BP5758D::data_pin_>;
-template struct Expose<ClockPin, &bp5758d::BP5758D::clock_pin_>;
-template struct Expose<PwmAmounts, &bp5758d::BP5758D::pwm_amounts_>;
-template struct Expose<Update, &bp5758d::BP5758D::update_>;
-
-bool bp5758d_send_pending(bp5758d::BP5758D *chip) { return chip->*get(Update()); }
-
-bool bp5758d_all_off(bp5758d::BP5758D *chip) {
-  for (uint16_t level : chip->*get(PwmAmounts()))
-    if (level > 0)
-      return false;
-  return true;
-}
-
-void bp5758d_resend(bp5758d::BP5758D *chip) { chip->*get(Update()) = true; }
-
-// The same bus timing as the driver (bp5758d.cpp).
-static const uint8_t BP5758D_DELAY = 2;
-
-static void bp5758d_byte(GPIOPin *data, GPIOPin *clock, uint8_t byte) {
-  for (uint8_t mask = 0x80; mask; mask >>= 1) {
-    data->digital_write(byte & mask);
-    delayMicroseconds(BP5758D_DELAY);
-    clock->digital_write(true);
-    delayMicroseconds(BP5758D_DELAY);
-    clock->digital_write(false);
-    delayMicroseconds(BP5758D_DELAY);
-  }
-  // ack bit
-  data->pin_mode(gpio::FLAG_INPUT);
-  clock->digital_write(true);
-  delayMicroseconds(BP5758D_DELAY);
-  clock->digital_write(false);
-  delayMicroseconds(BP5758D_DELAY);
-  data->pin_mode(gpio::FLAG_OUTPUT);
-}
-
-void bp5758d_write(bp5758d::BP5758D *chip, uint8_t channel, uint16_t code) {
-  // The driver's copy of the level, so its next full write sends the same.
-  // Not changed through the driver's setter, which would make it send now.
-  // Never 0, see DitherOutput::driver_level_().
-  (chip->*get(PwmAmounts()))[channel] = std::max<uint16_t>(code, 1);
-
-  GPIOPin *data = chip->*get(DataPin());
-  GPIOPin *clock = chip->*get(ClockPin());
-  // Byte 0: model id, channel mode, start address. The mode as the driver's
-  // own full write would pick it from the same levels: colours only, whites
-  // only, or all 5. Addresses 0-5 are the channel enables and currents; the
-  // levels start at 6, 2 bytes per channel, 5 bits each, low bits first (as
-  // the driver sends them).
-  const auto &pwm = chip->*get(PwmAmounts());
-  const bool rgb = pwm[0] > 0 || pwm[1] > 0 || pwm[2] > 0;
-  const bool white = pwm[3] > 0 || pwm[4] > 0;
-  const uint8_t mode = rgb && !white ? 0b00010000 : white && !rgb ? 0b00100000 : 0b00110000;
-  const uint8_t bytes[3] = {
-      static_cast<uint8_t>(0b10000000 | mode | (6 + 2 * channel)),
-      static_cast<uint8_t>(code & 0x1F),
-      static_cast<uint8_t>((code >> 5) & 0x1F),
-  };
-  data->digital_write(false);
-  delayMicroseconds(BP5758D_DELAY);
-  clock->digital_write(false);
-  delayMicroseconds(BP5758D_DELAY);
-  for (uint8_t b : bytes)
-    bp5758d_byte(data, clock, b);
-  clock->digital_write(true);
-  delayMicroseconds(BP5758D_DELAY);
-  data->digital_write(true);
-  delayMicroseconds(BP5758D_DELAY);
-}
-#endif
 
 }  // namespace esphome::bp5758d_dither

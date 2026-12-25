@@ -35,6 +35,17 @@ def _channel_config(full_config, channel_id):
     return None
 
 
+def _check_driver():
+    # Not ESPHome's built-in bp5758d: its internals change between releases.
+    from esphome.components import bp5758d
+
+    if not getattr(bp5758d, "DYNAMIC_RANGE_DRIVER", False):
+        raise cv.Invalid(
+            "this needs the bp5758d driver of esphome-dynamic-range-led-driver: add "
+            "'bp5758d' to the 'components:' list under 'external_components:'"
+        )
+
+
 def _final_validate(config):
     channel = _channel_config(fv.full_config.get(), config[CONF_OUTPUT])
     platform = channel[CONF_PLATFORM] if channel else None
@@ -42,6 +53,7 @@ def _final_validate(config):
         raise cv.Invalid(
             f"'{config[CONF_OUTPUT].id}' is a {platform} output; bp5758d_dither needs a bp5758d output"
         )
+    _check_driver()
     return config
 
 
@@ -58,14 +70,14 @@ async def to_code(config):
     chip = await cg.get_variable(channel[CONF_BP5758D_ID])
     index = channel[CONF_CHANNEL] - 1
     # The generated pointers are globals, so capture-less lambdas reach them.
-    direct = cg.RawExpression(f"[](uint16_t c) {{ bp5758d_dither::bp5758d_write({chip}, {index}, c); }}")
-    pending = cg.RawExpression(f"[]() {{ return bp5758d_dither::bp5758d_send_pending({chip}); }}")
+    direct = cg.RawExpression(f"[](uint16_t c) {{ {chip}->write_level_now({index}, c); }}")
+    pending = cg.RawExpression(f"[]() {{ return {chip}->send_pending(); }}")
     cg.add(var.set_chip(direct, pending))
 
     # One output per chip watches for the chip waking up.
     watched = CORE.data.setdefault("bp5758d_dither", set())
     if channel[CONF_BP5758D_ID].id not in watched:
         watched.add(channel[CONF_BP5758D_ID].id)
-        all_off = cg.RawExpression(f"[]() {{ return bp5758d_dither::bp5758d_all_off({chip}); }}")
-        resend = cg.RawExpression(f"[]() {{ bp5758d_dither::bp5758d_resend({chip}); }}")
+        all_off = cg.RawExpression(f"[]() {{ return {chip}->all_off(); }}")
+        resend = cg.RawExpression(f"[]() {{ {chip}->resend(); }}")
         cg.add(var.set_wake(all_off, resend))

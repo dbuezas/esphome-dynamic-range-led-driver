@@ -1,3 +1,5 @@
+import importlib
+
 import esphome.codegen as cg
 from esphome.components import output
 import esphome.config_validation as cv
@@ -101,6 +103,20 @@ def _group_id(key):
     return f"dynamic_range_{key}"
 
 
+# Chips whose driver comes with this repo. ESPHome's own drivers for them fix
+# the current at boot.
+OWN_DRIVER = ["bp5758d", "bp1658cj"]
+
+
+def _check_driver(platform):
+    module = importlib.import_module(f"esphome.components.{platform}")
+    if not getattr(module, "DYNAMIC_RANGE_DRIVER", False):
+        raise cv.Invalid(
+            f"this needs the {platform} driver of esphome-dynamic-range-led-driver: add "
+            f"'{platform}' to the 'components:' list under 'external_components:'"
+        )
+
+
 def _final_validate(config):
     full = fv.full_config.get()
     platform, inner, hub, group = _resolve(full, config[CONF_OUTPUT])
@@ -110,6 +126,9 @@ def _final_validate(config):
     # group must be counted here, during validation. Counted later, it does
     # not fit, and ESPHome silently drops it: it never sets it up or loops it.
     CORE.component_ids.add(_group_id(group))
+
+    if platform in OWN_DRIVER:
+        _check_driver(platform)
 
     if platform == "bp5758d":
         if inner[CONF_CURRENT] < 1:

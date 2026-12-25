@@ -94,6 +94,11 @@ light:
     warm_white_color_temperature: 500 mireds
 ```
 
+On the BP5758D, BP5768 and BP1658CJ this repo also replaces ESPHome's driver
+with its own, see [below](#the-bp5758d-and-bp1658cj-drivers). Your
+configuration stays the same. If you list components under
+`external_components`, include `bp5758d` or `bp1658cj`.
+
 There are no other settings. The current you already set on the chip is used
 at full brightness. There is an example for each chip in
 [`examples/`](examples).
@@ -144,6 +149,22 @@ switch:
   group (colour or white) that changed last. ESPHome does this, not this
   component.
 
+## The bp5758d and bp1658cj drivers
+
+ESPHome's own drivers for these chips keep private what this repo needs:
+changing the current while the light is on, and sending one level alone. I
+used to reach into their internals, and ESPHome releases broke that several
+times.
+
+So this repo has its own `bp5758d` and `bp1658cj`, with the same
+configuration. They use only ESPHome's basic component, pin and output
+classes, so changes inside ESPHome's drivers no longer matter. The signals on
+the two wires are the same: for each one I simulated 20000 random steps next
+to the driver of ESPHome 2026.11.3, and compared the timing of every pin
+change.
+
+The SM2235, SM2335 and SM2135 still use ESPHome's drivers.
+
 ## bp5758d_dither (BP5758D and BP5768)
 
 At `dynamic_range`'s lowest current, the level itself goes down to a few
@@ -171,7 +192,7 @@ It sits between `dynamic_range` and the chip's channel:
 ```yaml
 external_components:
   - source: github://dbuezas/esphome-dynamic-range-led-driver
-    components: [dynamic_range, bp5758d_dither]
+    components: [bp5758d, dynamic_range, bp5758d_dither]
 
 output:
   - {platform: bp5758d, id: ch_red, channel: 3, current: 14}

@@ -8,7 +8,7 @@ esp8266:
 
 external_components:
   - source: github://dbuezas/esphome-dynamic-range-led-driver
-    components: [dynamic_range, bp5758d_dither]
+    components: [bp5758d, dynamic_range, bp5758d_dither]
 
 bp5758d:
   data_pin: GPIO4

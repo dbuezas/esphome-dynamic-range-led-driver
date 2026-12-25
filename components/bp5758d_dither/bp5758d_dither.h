@@ -5,23 +5,7 @@
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 
-namespace esphome::bp5758d {
-class BP5758D;
-}  // namespace esphome::bp5758d
-
 namespace esphome::bp5758d_dither {
-
-// Write one channel's level straight to a BP5758D: 3 bytes instead of the
-// driver's 17. Also puts the code (at least 1) in the driver's copy, without
-// making it send. channel: 0-4 (OUT1-OUT5).
-void bp5758d_write(bp5758d::BP5758D *chip, uint8_t channel, uint16_t code);
-// Whether the driver will send a full write in its next loop().
-bool bp5758d_send_pending(bp5758d::BP5758D *chip);
-// Whether every level in the driver's copy is 0 (then its next write puts the
-// chip to sleep, or it is asleep).
-bool bp5758d_all_off(bp5758d::BP5758D *chip);
-// Make the driver send a full write in its next loop().
-void bp5758d_resend(bp5758d::BP5758D *chip);
 
 // Switch dithering on or off for every bp5758d_dither output, and re-apply at
 // once. Off at boot.
@@ -81,13 +65,13 @@ class DitherOutput : public output::FloatOutput, public Component {
   DitherOutput();
 
   void set_inner(output::FloatOutput *inner) { this->inner_ = inner; }
-  // The chip behind the inner output, see bp5758d_write() and
-  // bp5758d_send_pending().
+  // The chip behind the inner output, see write_level_now() and
+  // send_pending() in bp5758d.h.
   void set_chip(DirectFn direct, PendingFn pending) {
     this->direct_ = direct;
     this->pending_ = pending;
   }
-  // The resend after a wake, see bp5758d_all_off() and bp5758d_resend(). For
+  // The resend after a wake, see all_off() and resend() in bp5758d.h. For
   // one output per chip, so the chip gets one resend, not one per channel.
   void set_wake(AllOffFn all_off, ResendFn resend) {
     this->all_off_ = all_off;

@@ -65,7 +65,7 @@ static void driver_loop() {
   chip.dirty = false;
 }
 
-// bp5758d_write(): the chip shows the code; the driver's copy is set too
+// BP5758D::write_level_now(): the chip shows the code; the driver's copy is set too
 // (at least 1), without sending.
 template<int N> static void direct(uint16_t code) {
   channels[N]->on_chip = code;

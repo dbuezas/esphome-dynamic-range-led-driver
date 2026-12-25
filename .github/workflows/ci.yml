@@ -18,13 +18,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chip: [bp5758d, bp1658cj, sm2235, sm2335, sm2135]
+        chip: [bp5758d, bp5758d_dither, bp1658cj, sm2235, sm2335, sm2135]
+        # --pre: betas too, to see a problem before the release.
+        esphome: ["esphome", "--pre esphome"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install esphome
+      - run: pip install ${{ matrix.esphome }}
       # Build against this checkout, not the published version.
       - run: |
           sed "s#github://dbuezas/esphome-dynamic-range-led-driver#{type: local, path: $PWD/components}#" \
